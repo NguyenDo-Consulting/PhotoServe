@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PhotoServe NAS Settings</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <meta name="theme-color" content="#121417">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="PhotoServe">
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h2>Settings</h2>
+      <a href="/">Back to dashboard</a>
+    </div>
+    <nav class="tabs"><a href="/config.html">Wake hours</a><a href="/nas.html" aria-current="page">NAS</a><a href="/password.html">Password</a></nav>
+
+    <form id="form" class="card" autocomplete="off">
+      <h3>NAS</h3>
+      <p class="sub">Where photos come from. Changes are checked against the NAS before they're saved.</p>
+      <label class="field">Address
+        <input id="host" required maxlength="255" placeholder="192.168.1.24" autocapitalize="none" spellcheck="false">
+      </label>
+      <label class="field">Share name
+        <input id="share" required maxlength="255" autocapitalize="none" spellcheck="false">
+      </label>
+      <label class="field">User name
+        <input id="user" maxlength="255" autocapitalize="none" spellcheck="false">
+        <span class="sub">Leave blank for guest access.</span>
+      </label>
+      <label class="field">Password
+        <span class="secret">
+          <input id="password" type="password" maxlength="255" autocomplete="new-password">
+          <button type="button" id="peek" aria-label="Hold to show the password" title="Hold to show the password" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </span>
+        <span class="sub" id="password-hint"></span>
+      </label>
+      <label class="field">Photo folders
+        <textarea id="folders" required rows="6" autocapitalize="none" spellcheck="false"></textarea>
+        <span class="sub">One per line, such as /Pixel 10/DCIM/Camera. Folders inside them are included.</span>
+      </label>
+      <div class="actions">
+        <button type="submit" id="save" disabled>Save</button>
+        <button type="button" id="test" class="secondary" disabled>Test connection</button>
+        <span id="message" role="status">Loading...</span>
+      </div>
+    </form>
+  </div>
+  <script src="/nas.js"></script>
+</body>
+</html>

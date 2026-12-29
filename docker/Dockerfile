@@ -1,0 +1,18 @@
+FROM python:3.12-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends mosquitto openssl && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir paho-mqtt pillow numpy pysmb smbprotocol
+
+WORKDIR /app
+COPY mosquitto.conf /etc/mosquitto/mosquitto.conf
+COPY *.py /app/
+COPY public /app/public
+COPY start.sh make-cert.sh /app/
+# Strip Windows line endings, which would break the scripts
+RUN sed -i 's/\r$//' /app/start.sh /app/make-cert.sh
+
+EXPOSE 1886 8091 8092 8443
+CMD ["sh", "/app/start.sh"]

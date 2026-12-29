@@ -1,0 +1,24 @@
+# Secrets and local settings
+.env
+*.key
+*.pem
+docker/data/
+bin/
+
+# Device dumps and captures (contain Wi-Fi and MQTT credentials, vendor firmware)
+*.bin
+*.log
+
+# Images extracted from the vendor firmware
+factory_*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.vscode/
