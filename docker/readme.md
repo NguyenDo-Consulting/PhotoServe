@@ -17,6 +17,17 @@ $env:DOCKER_HOST = "npipe:////./pipe/podman-machine-default"
 podman compose up -d --build
 podman compose logs -f -t
 
+## Changing the dashboard pages
+
+The pages are a React app in `frontend/`. The image build compiles them, so running PhotoServe doesn't
+need Node. To see changes as you make them, install Node, then run this in `frontend/`:
+
+    npm install
+    $env:PHOTOSERVE_URL = "http://192.168.1.22:8092"
+    npm run dev
+
+This uses the running PhotoServe, so any settings you save there are real.
+
 ## HTTPS certificate (for installing the dashboard as an app on Android)
 
 iPhones don't need this: open http://192.168.1.22:8092 in Safari, then Share > Add to Home Screen.

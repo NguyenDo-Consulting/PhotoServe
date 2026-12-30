@@ -1,4 +1,4 @@
-"""Dashboard server: serves the files in public/ plus a small JSON API."""
+"""Dashboard server: serves the built pages from frontend/ (in public/) plus a small JSON API."""
 import json
 import mimetypes
 import os
@@ -21,7 +21,6 @@ import settings
 PUBLIC_DIR = (Path(__file__).parent / "public").resolve()
 MAX_BODY = 64 * 1024
 CERT_DIR = Path(config.DATA_DIR) / "cert"  # Created by make-cert.sh
-SETTINGS_PAGES = ("/config.html", "/nas.html", "/password.html")
 SETTINGS_APIS = ("/api/settings", "/api/nas", "/api/nas/test", "/api/nas/password")
 COOKIE = "photoserve_session"
 
@@ -36,10 +35,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         path = unquote(self.path.split("?", 1)[0])
         # /preview.jpg and /original take ?id= to choose the current or next photo.
         photo_id = parse_qs(self.path.partition("?")[2]).get("id", [""])[0]
-        redirect = self._sign_in_redirect(path)
-        if redirect:
-            self._send(302, headers={"Location": redirect, "Cache-Control": "no-store"})
-        elif path in SETTINGS_APIS and not auth.signed_in(self._token()):
+        if path in SETTINGS_APIS and not auth.signed_in(self._token()):
             self._send_signed_out()
         elif path in ("/api/status", "/status"):  # /status is the old address
             self._send_json(frame.get_status())
@@ -50,7 +46,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         elif path == "/api/nas/password":  # Only asked for while the peek button is held
             self._send_json({"password": nas.get().password})
         elif path == "/api/password":
-            self._send_json({"is_set": auth.is_set()})
+            self._send_json({"is_set": auth.is_set(), "signed_in": auth.signed_in(self._token())})
         elif path == "/preview.jpg":
             self._send_preview(photo_id)
         elif path == "/original":
@@ -64,16 +60,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
         except CookieError:
             return ""
         return cookie.value if cookie else ""
-
-    def _sign_in_redirect(self, path: str) -> str | None:
-        """Where to go instead when a settings page needs a password first."""
-        if path not in (*SETTINGS_PAGES, "/login.html"):
-            return None
-        if not auth.is_set():
-            return None if path == "/password.html" else "/password.html"  # Create one first
-        if path == "/login.html" or auth.signed_in(self._token()):
-            return None
-        return f"/login.html?next={path}"
 
     def _send_signed_out(self):
         self._send_json({"error": "You've been signed out. Reload the page to sign in again"}, 401)
@@ -224,9 +210,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             file = (PUBLIC_DIR / (path.lstrip("/") or "index.html")).resolve()
             # Never serve anything outside public/
-            if not file.is_relative_to(PUBLIC_DIR) or not file.is_file():
+            if not file.is_relative_to(PUBLIC_DIR):
                 self._send(404)
                 return
+            if not file.is_file():
+                if path.startswith("/api/") or "." in path.rsplit("/", 1)[-1]:
+                    self._send(404)
+                    return
+                file = PUBLIC_DIR / "index.html"  # A page such as /settings/nas, which the browser draws
             body = file.read_bytes()
         except (OSError, ValueError):
             self._send(404)
@@ -234,7 +225,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
         content_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         if content_type.startswith("text/"):
             content_type += "; charset=utf-8"
-        self._send(200, body, content_type, {"Cache-Control": "no-cache"})
+        # Built files have a new name whenever they change, so browsers can keep them.
+        cache = "max-age=31536000, immutable" if path.startswith("/assets/") else "no-cache"
+        self._send(200, body, content_type, {"Cache-Control": cache})
 
     def log_message(self, format, *args):
         pass
