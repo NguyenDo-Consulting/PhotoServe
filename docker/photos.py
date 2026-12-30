@@ -43,9 +43,10 @@ _cached_for: nas.NasSettings | None = None  # The NAS settings that list came fr
 _last_index_time = 0.0
 
 
-def index_photos(conn, folders: tuple[str, ...]) -> list[str]:
+def index_photos(conn, settings: nas.NasSettings) -> list[str]:
     found = []
-    stack = list(folders)
+    skip = {name.casefold() for name in settings.skip}
+    stack = list(settings.folders)
     while stack:
         current_dir = stack.pop()
         try:
@@ -54,14 +55,14 @@ def index_photos(conn, folders: tuple[str, ...]) -> list[str]:
             print(f"[WARN] Could not list NAS folder '{current_dir}': {e}")
             continue
         for name, is_folder in entries:
-            if name.startswith(".") or name in config.EXCLUDE_DIRS:
+            if name.startswith(".") or name.casefold() in skip:
                 continue
             full_path = f"{current_dir.rstrip('/')}/{name}"
             if is_folder:
                 stack.append(full_path)
             elif name.lower().endswith(VALID_EXTS):
                 found.append(full_path)
-    print(f"[NAS] Indexed {len(found)} photos across {', '.join(folders)}")
+    print(f"[NAS] Indexed {len(found)} photos across {', '.join(settings.folders)}")
     return found
 
 
@@ -115,7 +116,7 @@ def pick_random_photo() -> tuple[str, bytes, tuple[float, float] | None] | None:
 
     try:
         if not _cached_files or _cached_for != settings or time.time() - _last_index_time > INDEX_TTL_SEC:
-            _cached_files = index_photos(conn, settings.folders)
+            _cached_files = index_photos(conn, settings)
             _cached_for = settings
             _last_index_time = time.time()
 

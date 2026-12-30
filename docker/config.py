@@ -2,10 +2,6 @@
 import os
 
 
-def _csv(name: str, default: str) -> list[str]:
-    return [d.strip() for d in os.getenv(name, default).split(",") if d.strip()]
-
-
 # Network
 LOCAL_IP = os.getenv("LOCAL_IP", "192.168.1.22")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1886"))
@@ -23,9 +19,6 @@ if not DEVICE_ID:
     raise SystemExit("DEVICE_ID is not set. Add it to .env (see .env.example).")
 ROTATE_INTERVAL_SEC = int(os.getenv("ROTATE_INTERVAL_SEC", "21600"))
 LIKE_WEIGHT = max(1.0, float(os.getenv("LIKE_WEIGHT", "50")))
-
-# Files and folders to skip on the NAS. The rest of the NAS settings are on the dashboard (see nas.py).
-EXCLUDE_DIRS = set(_csv("EXCLUDE_DIRS", "@eaDir,.DS_Store,Thumbs.db"))
 
 # Image conversion
 PORTRAIT_MODE = os.getenv("PORTRAIT_MODE", "false").lower() == "true"

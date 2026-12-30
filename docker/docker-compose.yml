@@ -14,7 +14,6 @@ services:
       - TZ=America/New_York
       - LOCAL_IP=192.168.1.22         # <-- Set to your Docker/Podman host's LAN IP
       - DEVICE_ID=${DEVICE_ID:?Set DEVICE_ID in .env (see .env.example)}
-      - EXCLUDE_DIRS=@eaDir,.DS_Store,Thumbs.db
       - ROTATE_INTERVAL_SEC=3600      # in seconds; only during wake hours (set on the dashboard)
       - LIKE_WEIGHT=50                # A liked photo is this many times as likely to be picked
       - PORTRAIT_MODE=false           # true = standing vertically, false = horizontal

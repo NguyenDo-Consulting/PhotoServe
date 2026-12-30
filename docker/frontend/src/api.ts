@@ -52,5 +52,6 @@ export interface NasSettings {
   share: string;
   user: string;
   folders: string[];
+  skip: string[]; // Names of folders and files to leave out
   has_password: boolean;
 }

@@ -31,9 +31,17 @@ img { max-width: 100%; max-height: 70vh; border-radius: 6px; }
 .tabs a { padding: 8px 16px; border-radius: 8px; color: #c3c9d2; text-decoration: none; }
 .tabs a[aria-current] { background: #2b3038; color: #fff; font-weight: 600; }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.notice { margin: 12px 0 0; padding: 10px 12px; border: 1px solid #454c57; border-radius: 8px; font-size: 0.9rem; }
 .field { display: block; margin-top: 16px; font-weight: 600; }
 .field input, .field textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid #454c57; border-radius: 8px; background: #121417; color: #fff; font: inherit; font-size: 1rem; font-weight: 400; resize: vertical; }
 .field .sub { display: block; font-weight: 400; }
+/* An (i) after a field's name that opens an explanation */
+.info { display: inline; }
+.info summary { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid #60a5fa; border-radius: 50%; color: #60a5fa; font-size: 0.8rem; cursor: pointer; user-select: none; }
+.info summary::-webkit-details-marker { display: none; }
+.info[open] summary { background: #60a5fa; color: #121417; }
+.info ul { margin: 8px 0 10px; padding-left: 30px; font-weight: 400; }
+.info li + li { margin-top: 4px; }
 .secret { position: relative; display: block; }
 .secret input { padding-right: 52px; }
 .secret input::placeholder { color: #fff; opacity: 1; }

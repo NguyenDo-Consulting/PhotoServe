@@ -23,6 +23,8 @@ import storage
 NAS_FILE = Path(config.DATA_DIR) / "nas.json"
 TIMEOUT_SEC = 10
 MAX_FOLDERS = 100
+MAX_SKIP = 100
+DEFAULT_SKIP = ("@eaDir", ".DS_Store", "Thumbs.db")
 
 
 class NasSettings(NamedTuple):
@@ -31,6 +33,7 @@ class NasSettings(NamedTuple):
     user: str
     password: str
     folders: tuple[str, ...]
+    skip: tuple[str, ...] = DEFAULT_SKIP  # Names of folders and files to leave out
 
 
 NOT_SET_UP = NasSettings("", "", "", "", ())
@@ -47,6 +50,19 @@ def _text(data: dict, name: str) -> str:
     if not isinstance(value, str) or len(value) > 255 or not value.isprintable():
         raise ValueError(f"{name} isn't valid")
     return value
+
+
+def _clean_skip(names) -> tuple[str, ...]:
+    if not isinstance(names, (list, tuple)) or not all(isinstance(n, str) for n in names):
+        raise ValueError("skip must be a list")
+    clean = {}
+    for name in filter(None, (n.strip() for n in names)):
+        if len(name) > 255 or not name.isprintable() or re.search(r"[/\\]", name):
+            raise ValueError(f"Enter just the name to skip, without slashes: {name[:100]}")
+        clean.setdefault(name.casefold(), name)  # Capital letters don't matter, as on the NAS
+    if len(clean) > MAX_SKIP:
+        raise ValueError(f"Enter up to {MAX_SKIP} names to skip")
+    return tuple(clean.values())
 
 
 def _validate(data) -> NasSettings:
@@ -72,7 +88,8 @@ def _validate(data) -> NasSettings:
             clean.append(path)
     if not 0 < len(clean) <= MAX_FOLDERS:
         raise ValueError(f"Enter 1 to {MAX_FOLDERS} folders. Use / for the whole share")
-    return NasSettings(host, share, _text(data, "user").strip(), _text(data, "password"), tuple(clean))
+    skip = _clean_skip(data.get("skip", DEFAULT_SKIP))  # Not in files saved by older versions
+    return NasSettings(host, share, _text(data, "user").strip(), _text(data, "password"), tuple(clean), skip)
 
 
 def _load() -> NasSettings:

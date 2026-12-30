@@ -3,7 +3,9 @@ import { errorText, request, type NasSettings } from "../api";
 import { Message, useMessage } from "../components/Message";
 import SecretField from "../components/SecretField";
 
-const EMPTY = { host: "", share: "", user: "", password: "", folders: "" };
+const EMPTY = { host: "", share: "", user: "", password: "", folders: "", skip: "" };
+
+const toLines = (text: string) => text.split("\n").filter((line) => line.trim());
 
 export default function Nas() {
   const formRef = useRef<HTMLFormElement>(null);
@@ -14,7 +16,10 @@ export default function Nas() {
 
   function fill(nas: NasSettings) {
     // The password stays empty, with dots standing in for a saved one until it's peeked at.
-    setForm({ host: nas.host, share: nas.share, user: nas.user, password: "", folders: nas.folders.join("\n") });
+    setForm({
+      host: nas.host, share: nas.share, user: nas.user, password: "",
+      folders: nas.folders.join("\n"), skip: nas.skip.join("\n"),
+    });
     setHasPassword(nas.has_password);
   }
 
@@ -31,7 +36,7 @@ export default function Nas() {
     showMessage("Unsaved changes");
   }
 
-  const toSend = () => ({ ...form, folders: form.folders.split("\n").filter((f) => f.trim()) });
+  const toSend = () => ({ ...form, folders: toLines(form.folders), skip: toLines(form.skip) });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -82,6 +87,23 @@ export default function Nas() {
           <textarea value={form.folders} onChange={(e) => change("folders", e.target.value)} required rows={6} {...plain} />
           <span className="sub">One per line, such as /Pixel 10/DCIM/Camera. Folders inside them are included.</span>
         </label>
+        <div className="field">
+          <label htmlFor="skip">Folders and files to skip</label>
+          <details className="info">
+            <summary aria-label="How skipping works" title="How skipping works">i</summary>
+            <ul className="notice">
+              <li>Enter the full name of a folder or file, not its path. For example, Screenshots skips
+                /Pictures/Screenshots and everything in it.</li>
+              <li>It applies to every folder or file with that name inside the photo folders.</li>
+              <li>Part of a name doesn't match: Screenshots doesn't skip Screenshots 2024 or Screenshot_1.png.</li>
+              <li>Capital letters don't matter.</li>
+              <li>Names starting with a dot are always skipped.</li>
+              <li>A folder listed under Photo folders is always used, even if its name is here.</li>
+            </ul>
+          </details>
+          <textarea id="skip" value={form.skip} onChange={(e) => change("skip", e.target.value)} rows={4} {...plain} />
+          <span className="sub">One name per line, such as Screenshots.</span>
+        </div>
         <div className="actions">
           <button type="submit">Save</button>
           <button type="button" className="secondary" onClick={test}>Test connection</button>
