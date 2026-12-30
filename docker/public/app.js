@@ -49,7 +49,7 @@ function render(newStatus) {
   renderPhoto("current", status.image_id, status.original_path);
   $("location").hidden = !status.location;
   if (status.location) {
-    $("coordinates").textContent = status.location.join(", ");
+    $("map-link").textContent = status.place || status.location.join(", ");
     $("map-link").href = `https://www.google.com/maps/search/?api=1&query=${status.location.join("%2C")}`;
   }
   renderPhoto("next", status.next_id, status.next_path);

@@ -23,7 +23,7 @@ img { max-width: 100%; max-height: 70vh; border-radius: 6px; }
 .photos .actions { justify-content: center; flex-wrap: wrap; }
 .photos .sub { margin-top: 10px; }
 .photos a { display: block; }
-#location a { display: inline-block; margin-left: 8px; color: #60a5fa; }
+#location a { display: inline-block; color: #60a5fa; }
 .loading { opacity: 0.4; }
 
 /* Settings pages */

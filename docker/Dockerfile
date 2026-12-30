@@ -4,11 +4,12 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends mosquitto openssl && \
     rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir paho-mqtt pillow numpy pysmb smbprotocol
+RUN pip install --no-cache-dir paho-mqtt pillow numpy pysmb smbprotocol opencv-python-headless
 
 WORKDIR /app
 COPY mosquitto.conf /etc/mosquitto/mosquitto.conf
-COPY *.py /app/
+# The .onnx file is the face detector, YuNet from github.com/opencv/opencv_zoo
+COPY *.py *.onnx places.tsv.gz /app/
 COPY public /app/public
 COPY start.sh make-cert.sh /app/
 # Strip Windows line endings, which would break the scripts

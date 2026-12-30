@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image, ImageEnhance, ImageOps
 
 import config
+import faces
 import likes
 import nas
 
@@ -79,6 +80,29 @@ def read_location(img: Image.Image) -> tuple[float, float] | None:
     return round(lat, 6), round(lon, 6)
 
 
+def _read_photo(conn, path: str) -> tuple[Image.Image, tuple[float, float] | None]:
+    """The photo turned upright, and where it was taken."""
+    original = Image.open(io.BytesIO(conn.read(path)))
+    location = read_location(original)
+    return ImageOps.exif_transpose(original).convert("RGB"), location
+
+
+def convert_again(paths: list[str]) -> dict[str, tuple[str, bytes, tuple[float, float] | None]]:
+    """Convert particular photos, by NAS path. Leaves out any that can't be read. Raises if the NAS can't be reached."""
+    converted = {}
+    conn = nas.connect()
+    try:
+        for path in paths:
+            try:
+                img, location = _read_photo(conn, path)
+                converted[path] = (path, image_to_bin(img), location)
+            except Exception as e:
+                print(f"[WARN] Could not reload {path}: {e}")
+    finally:
+        conn.close()
+    return converted
+
+
 def pick_random_photo() -> tuple[str, bytes, tuple[float, float] | None] | None:
     """Pick a random photo and convert it. Returns (NAS path, .bin data, location), or None on failure."""
     global _cached_files, _cached_for, _last_index_time
@@ -101,9 +125,7 @@ def pick_random_photo() -> tuple[str, bytes, tuple[float, float] | None] | None:
 
         chosen = likes.choose(_cached_files)
         print(f"[IMG] Fetching from the NAS: {chosen}")
-        original = Image.open(io.BytesIO(conn.read(chosen)))
-        location = read_location(original)
-        img = ImageOps.exif_transpose(original).convert("RGB")
+        img, location = _read_photo(conn, chosen)
     except Exception as e:
         print(f"[ERR] Failed fetching image from the NAS: {e}")
         return None
@@ -122,13 +144,15 @@ def fetch_original(path: str) -> bytes:
 
 
 def image_to_bin(img: Image.Image) -> bytes:
+    boxes = faces.find_or_none(img)
+    img = faces.fix_washed_out(img, boxes)
     if config.PORTRAIT_MODE:
-        img = ImageOps.fit(img, (1200, 1600), method=Image.Resampling.LANCZOS)
+        img = faces.fit(img, (1200, 1600), boxes)
         img = img.rotate(90, expand=True)
     elif img.height > img.width:
         img = ImageOps.pad(img, (1600, 1200), method=Image.Resampling.LANCZOS, color=(255, 255, 255))
     else:
-        img = ImageOps.fit(img, (1600, 1200), method=Image.Resampling.LANCZOS)
+        img = faces.fit(img, (1600, 1200), boxes)
 
     img = ImageOps.mirror(img)
 

@@ -1,9 +1,12 @@
 """Talks to the ePaper frame: MQTT messages, image rotation and serving the .bin over HTTP."""
+import hashlib
 import json
 import threading
 import time
 import uuid
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import NamedTuple
 
 import paho.mqtt.client as mqtt
@@ -12,12 +15,15 @@ import config
 import likes
 import nas
 import photos
+import places
 import settings
+import storage
 
 TOPIC_SUB = f"/device/report/{config.DEVICE_ID}"
 TOPIC_PUB = f"/inkjoyap/{config.DEVICE_ID}"
 
 RETRY_SEC = 60  # How soon to try again when no photo could be prepared
+STATE_FILE = Path(config.DATA_DIR) / "frame.json"  # Remembers the current and next photo across restarts
 
 
 class Photo(NamedTuple):
@@ -34,6 +40,9 @@ _next: Photo | None = None  # Ready to be sent
 _preparing = True  # A new "next" photo is being picked
 _show_next = False  # Send the next photo at the next check-in, whatever the schedule says
 _next_error = ""
+_last_push_time = 0.0  # When the current photo was first sent
+_sent_hash = ""  # Of the .bin data the frame was last sent
+_resend = False  # The current photo converts differently since the restart, so send it again
 _status = {
     "device_id": config.DEVICE_ID,
     "battery": None,
@@ -43,7 +52,6 @@ _status = {
 }
 
 _prepare_event = threading.Event()
-_last_push_time = 0.0  # Only used by the MQTT thread
 
 
 def get_status() -> dict:
@@ -59,6 +67,7 @@ def get_status() -> dict:
             "show_next": _show_next,
             "next_error": _next_error,
         }
+    status["place"] = places.nearest(status["location"])
     status["image_liked"] = likes.is_liked(status["original_path"])
     status["next_liked"] = likes.is_liked(status["next_path"])
     status["sleeping_until"] = settings.sleeping_until()
@@ -73,8 +82,89 @@ def get_photo(photo_id: str = "") -> Photo | None:
         return next((p for p in (_current, _next) if p and p.id == photo_id), None)
 
 
+def _time_str(when: datetime) -> str:
+    return when.strftime("%Y-%m-%d %I:%M:%S %p %Z").strip()
+
+
 def _now_str() -> str:
-    return settings.local_now().strftime("%Y-%m-%d %I:%M:%S %p %Z").strip()
+    return _time_str(settings.local_now())
+
+
+# ---- Remembering the photos across restarts ----
+
+def _hash(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _save_state():
+    """Call with _lock held."""
+    try:
+        storage.write_json(STATE_FILE, {
+            "current": _current.path if _current else "",
+            "next": _next.path if _next else "",
+            "changed": _last_push_time,
+            "sent": _sent_hash,
+        })
+    except OSError as e:
+        print(f"[WARN] Could not save {STATE_FILE}, so a restart will change the picture: {e}")
+
+
+def _load_state() -> dict | None:
+    try:
+        state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            raise ValueError("expected an object")
+        clean = {name: state.get(name, "") for name in ("current", "next", "sent")}
+        if not all(isinstance(value, str) for value in clean.values()):
+            raise ValueError("current, next and sent must be text")
+        # Without a time, count from now. A time in the future would stop the picture from changing.
+        return {**clean, "changed": min(float(state.get("changed", time.time())), time.time())}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError) as e:
+        print(f"[WARN] Could not read {STATE_FILE}, starting with a new photo: {e}")
+        return None
+
+
+def _restore() -> bool:
+    """Convert the photos from before the restart again. True if the next photo is ready too."""
+    global _current, _next, _preparing, _next_error, _last_push_time, _sent_hash, _resend
+    state = _load_state()
+    if not state or not state["current"]:
+        return False
+    while True:
+        _prepare_event.clear()
+        with _lock:
+            _preparing = True
+        source = nas.get()
+        try:
+            converted = photos.convert_again([p for p in (state["current"], state["next"]) if p])
+            break
+        except Exception as e:
+            print(f"[ERR] Could not reload the photos from before the restart: {e}")
+        with _lock:
+            _preparing = False
+            _next_error = _error_text(source)
+        _prepare_event.wait(RETRY_SEC)
+
+    current, following = converted.get(state["current"]), converted.get(state["next"])
+    if nas.get() != source or not state["next"].startswith(tuple(f"{f.rstrip('/')}/" for f in source.folders)):
+        following = None  # The folders have changed since it was picked
+    with _lock:
+        _last_push_time = state["changed"]
+        _sent_hash = state["sent"]
+        _next_error = ""
+        if current:
+            _current = Photo(uuid.uuid4().hex[:14], *current)
+            _resend = _hash(_current.raw) != _sent_hash
+            _status["last_image_change"] = _time_str(
+                datetime.fromtimestamp(_last_push_time, settings.local_now().tzinfo))
+            print(f"[IMG] Remembered the current photo: {_current.path}"
+                  + (" (converted differently, will send it again)" if _resend else ""))
+        if following:
+            _next = Photo(uuid.uuid4().hex[:14], *following)
+            _preparing = False
+    return following is not None
 
 
 # ---- Choosing the next photo ----
@@ -106,6 +196,12 @@ def cancel_show_next():
         _show_next = False
 
 
+def _error_text(source: nas.NasSettings) -> str:
+    if source == nas.NOT_SET_UP:
+        return "The NAS isn't set up yet. Go to Settings, then NAS."
+    return "Couldn't get a photo from the NAS"
+
+
 def _prepare_next():
     global _next, _preparing, _next_error
     with _lock:
@@ -124,12 +220,14 @@ def _prepare_next():
         if picked:
             _next = Photo(uuid.uuid4().hex[:14], *picked)
             _next_error = ""
+            _save_state()
         else:
-            _next_error = ("The NAS isn't set up yet. Go to Settings, then NAS." if source == nas.NOT_SET_UP
-                           else "Couldn't get a photo from the NAS")
+            _next_error = _error_text(source)
 
 
 def _photo_loop():
+    if _restore():
+        _prepare_event.wait()
     while True:
         _prepare_event.clear()
         _prepare_next()
@@ -147,17 +245,26 @@ def start_photo_worker():
 
 def _push_if_due(client: mqtt.Client):
     """Called whenever the frame checks in (login or heartbeat)."""
-    global _current, _next, _preparing, _show_next, _last_push_time
-    due = time.time() - _last_push_time >= config.ROTATE_INTERVAL_SEC and not settings.sleeping_until()
+    global _current, _next, _preparing, _show_next, _last_push_time, _sent_hash, _resend
+    awake = not settings.sleeping_until()
     with _lock:
-        if not (due or _show_next) or _preparing or not _next:
+        if _preparing:
             return
-        photo = _current = _next
-        _next = None
-        _preparing = True
-        _show_next = False
-        _status["last_image_change"] = _now_str()
-    _last_push_time = time.time()
+        due = awake and time.time() - _last_push_time >= config.ROTATE_INTERVAL_SEC
+        changing = bool(_next) and (due or _show_next)
+        if changing:
+            _current = _next
+            _next = None
+            _preparing = True
+            _show_next = False
+            _last_push_time = time.time()
+            _status["last_image_change"] = _now_str()
+        elif not (_resend and awake):
+            return
+        photo = _current
+        _resend = False
+        _sent_hash = _hash(photo.raw)
+        _save_state()
 
     _publish(client, "play", {
         "host": config.LOCAL_IP,
@@ -165,7 +272,8 @@ def _push_if_due(client: mqtt.Client):
         "imgs": [{"imgid": photo.id, "imgurl": f"/img/{photo.id}.bin"}],
     }, photo.id)
     print(f"[MQTT] Sent PLAY command for {photo.path} -> http://{config.LOCAL_IP}:{config.HTTP_PORT}/img/{photo.id}.bin")
-    _prepare_event.set()
+    if changing:
+        _prepare_event.set()
 
 
 def _publish(client: mqtt.Client, action: str, data: dict, msgid: str):
